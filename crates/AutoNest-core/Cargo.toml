@@ -1,0 +1,16 @@
+[package]
+name = "autonest-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core geometry and nesting engine for Auto Nest"
+
+[dependencies]
+clipper2 = "0.6.1"
+usvg = "0.51.0"
+kurbo = "0.13.2"
+thiserror = "2"
+rand = "0.9"
+rayon = "1"
+dxf = "0.6.2"
+earcutr = "0.5"

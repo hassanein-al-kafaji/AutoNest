@@ -1,0 +1,51 @@
+name: Publish Auto Nest for Windows
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Rust and the Windows C++ toolchain
+        shell: pwsh
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+          $kit = Join-Path $env:RUNNER_TEMP 'w64devkit.exe'
+          $kitDirectory = Join-Path $env:RUNNER_TEMP 'autonest-toolchain'
+          Invoke-WebRequest 'https://github.com/skeeto/w64devkit/releases/download/v2.12.1/w64devkit-x64-2.12.1.7z.exe' -OutFile $kit
+          if ((Get-FileHash $kit -Algorithm SHA256).Hash -ne '4b83a2d99084cd47a63d7845cfcf6cb21423a2b941ef59f7b17d152d82e3333a') {
+            throw 'Unexpected w64devkit checksum.'
+          }
+          & 7z x $kit "-o$kitDirectory" -y
+          if ($LASTEXITCODE -ne 0) { throw 'w64devkit extraction failed.' }
+          Join-Path $kitDirectory 'w64devkit\bin' | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Build the installer and update files
+        shell: pwsh
+        run: |
+          $toolsDirectory = Join-Path $env:RUNNER_TEMP 'autonest-tools'
+          dotnet tool install vpk --tool-path $toolsDirectory --version 1.2.161
+          .\setup\build.ps1 -Repository $env:GITHUB_REPOSITORY -Tag $env:GITHUB_REF_NAME -Vpk (Join-Path $toolsDirectory 'vpk.exe')
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $output = Join-Path 'target/installer' $version
+          $installer = Join-Path $output 'AutoNestSetup.exe'
+          $feed = Join-Path $output 'releases.win.json'
+          $package = Join-Path $output "AutoNest-$version-full.nupkg"
+          gh release create $env:GITHUB_REF_NAME $installer $feed $package --verify-tag --generate-notes --repo $env:GITHUB_REPOSITORY
